@@ -20,6 +20,7 @@ import { OrgAudit } from '@/pages/audit'
 import { OrgSSO } from '@/pages/sso'
 import { OrgSettings } from '@/pages/orgsettings'
 import { InvitePage } from '@/pages/invite'
+import { safeNext } from '@/lib/safeNext'
 import { ProjectGrants, ProjectLayout, ProjectOverview, ProjectSetup } from '@/pages/project'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
@@ -34,6 +35,11 @@ const rootRoute = createRootRouteWithContext<Ctx>()({
   component: Layout,
 })
 
+/** /login and /signup of someone who is signed in already (the landing's button leads to /signup): on to the app. */
+function skipWhenSignedIn({ context, search }: { context: { me: Me | null }; search: { next?: string; error?: string } }) {
+  if (context.me && !search.error) throw redirect({ href: safeNext(search.next, '/'), replace: true })
+}
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -41,6 +47,7 @@ const loginRoute = createRoute({
     next: typeof s.next === 'string' ? s.next : undefined,
     error: typeof s.error === 'string' ? s.error : undefined,
   }),
+  beforeLoad: skipWhenSignedIn,
   component: LoginPage,
 })
 
@@ -48,6 +55,7 @@ const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/signup',
   validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: typeof s.next === 'string' ? s.next : undefined }),
+  beforeLoad: skipWhenSignedIn,
   component: SignupPage,
 })
 const inviteRoute = createRoute({ getParentRoute: () => rootRoute, path: '/invite/$token', component: InvitePage })

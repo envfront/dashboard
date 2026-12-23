@@ -79,8 +79,9 @@ function useAfterAuth() {
     // fetchQuery (not invalidate): the me query may have no observer on auth pages,
     // so invalidate would leave the cached null in place and the guard would bounce to /login.
     await qc.fetchQuery({ queryKey: qk.me, queryFn: fetchMe, staleTime: 0 })
-    await router.invalidate()
+    // Navigate first: reloading this page while signed in would send it to `/` (skipWhenSignedIn), not to `next`.
     await navigate({ href: safeNext(next, '/') })
+    await router.invalidate()
   }
 }
 

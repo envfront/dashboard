@@ -75,6 +75,14 @@ try {
   await signUp(page, email, 'Dash E2E')
   await page.waitForURL(/\/me\/key/, { timeout: 15000 }); await page.waitForLoadState('networkidle')
   log('signup ok', email); await shot('01-home')
+  // signed in already: the landing's button (/signup) and /login lead into the app, never back to a form
+  for (const [from, to] of [['/signup', '/'], ['/login', '/'], ['/login?next=%2Fme%2Ftokens', '/me/tokens']] as const) {
+    await page.goto(BASE + from); await page.waitForLoadState('networkidle')
+    const at = new URL(page.url()).pathname
+    if (at !== to && !(to === '/' && at.startsWith('/o/'))) throw new Error(`signed in, ${from} shows ${at}, want ${to}`)
+    if (await page.locator('[data-signup-step], [data-login-submit]').count()) throw new Error(`signed in, ${from} still shows a form`)
+  }
+  log('auth pages skipped when signed in')
   const me = await page.evaluate(async () => (await fetch('/v1/me', { credentials: 'include' })).json())
   const org = me.orgs[0].id; const orgSlug = me.orgs[0].slug; log('org', org, orgSlug)
   // 2 key setup
