@@ -1,0 +1,154 @@
+/* The only file that names a colour: neutral surfaces, one quiet green, three state colours. The same names in both
+   themes. src/lib/theme.ts puts .light / .dark on <html>; with neither class the system preference decides.
+   The dark block is written twice (explicit choice, system default): keep the two copies identical.
+
+   Colour budget. Structure (panels, rules, headings, labels) is neutral. --action fills the page's one main button.
+   go / no / warn / info are for the state of something (verified, refused, needs attention, note) and are never used for
+   decoration. Every text colour is at least 4.5:1 on --panel, --page and its own 12% tint, except --faint (decoration). */
+:root {
+  --page: #f6f6f5;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --well: #ffffff;
+  --code: #f4f4f3;
+  --wash: #f0f0ef;
+  --wash-2: #e3e3e1;
+  --ink: #1f2124;
+  --ink-2: #494d53;
+  --muted: #6a6e75;
+  --faint: #9a9ea5;
+  --rule: rgb(24 27 31 / 0.11);
+  --rule-soft: rgb(24 27 31 / 0.065);
+  --field: rgb(24 27 31 / 0.2);
+  --action: #1f7350;
+  --action-hover: #195f42;
+  --on-action: #ffffff;
+  --go: #1d7450;
+  --no: #b23b2e;
+  --warn: #875c0c;
+  --info: #4a55a8;
+  --overlay: rgb(24 27 31 / 0.36);
+  --shadow: 0 1px 2px rgb(24 27 31 / 0.05), 0 12px 32px -8px rgb(24 27 31 / 0.2);
+  --series-1: #4b8fbf;
+  --series-2: #995c2d;
+  --series-3: #299b8c;
+  --series-4: #7e620a;
+  --series-5: #aa6790;
+  --series-6: #739a59;
+  --series-7: #9185c9;
+  --series-8: #974c4b;
+  --viz-other: #a1a1aa;
+  --viz-grid: rgb(24 27 31 / 0.08);
+  --viz-axis: rgb(24 27 31 / 0.22);
+  --viz-muted: #6a6e75;
+  --viz-hover: rgb(24 27 31 / 0.05);
+}
+
+html.dark {
+  --page: #121315;
+  --panel: #191b1e;
+  --raised: #202226;
+  --well: #141518;
+  --code: #131417;
+  --wash: #212327;
+  --wash-2: #2c2f34;
+  --ink: #dfe1e4;
+  --ink-2: #b4b8be;
+  --muted: #8d929a;
+  --faint: #5f646c;
+  --rule: rgb(255 255 255 / 0.085);
+  --rule-soft: rgb(255 255 255 / 0.05);
+  --field: rgb(255 255 255 / 0.16);
+  --action: #2b7a59;
+  --action-hover: #328a65;
+  --on-action: #ffffff;
+  --go: #69b893;
+  --no: #e58a7f;
+  --warn: #d3aa62;
+  --info: #9ea9dd;
+  --overlay: rgb(0 0 0 / 0.55);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -8px rgb(0 0 0 / 0.55);
+  --series-1: #3a76a8;
+  --series-2: #ad634d;
+  --series-3: #57ab84;
+  --series-4: #85701d;
+  --series-5: #a2628d;
+  --series-6: #81a968;
+  --series-7: #7360a1;
+  --series-8: #c4747a;
+  --viz-other: #71717a;
+  --viz-grid: rgb(255 255 255 / 0.06);
+  --viz-axis: rgb(255 255 255 / 0.18);
+  --viz-muted: #8d929a;
+  --viz-hover: rgb(255 255 255 / 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(.light) {
+    --page: #121315;
+    --panel: #191b1e;
+    --raised: #202226;
+    --well: #141518;
+    --code: #131417;
+    --wash: #212327;
+    --wash-2: #2c2f34;
+    --ink: #dfe1e4;
+    --ink-2: #b4b8be;
+    --muted: #8d929a;
+    --faint: #5f646c;
+    --rule: rgb(255 255 255 / 0.085);
+    --rule-soft: rgb(255 255 255 / 0.05);
+    --field: rgb(255 255 255 / 0.16);
+    --action: #2b7a59;
+    --action-hover: #328a65;
+    --on-action: #ffffff;
+    --go: #69b893;
+    --no: #e58a7f;
+    --warn: #d3aa62;
+    --info: #9ea9dd;
+    --overlay: rgb(0 0 0 / 0.55);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 40px -8px rgb(0 0 0 / 0.55);
+    --series-1: #3a76a8;
+    --series-2: #ad634d;
+    --series-3: #57ab84;
+    --series-4: #85701d;
+    --series-5: #a2628d;
+    --series-6: #81a968;
+    --series-7: #7360a1;
+    --series-8: #c4747a;
+    --viz-other: #71717a;
+    --viz-grid: rgb(255 255 255 / 0.06);
+    --viz-axis: rgb(255 255 255 / 0.18);
+    --viz-muted: #8d929a;
+    --viz-hover: rgb(255 255 255 / 0.05);
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-well: var(--well);
+  --color-code: var(--code);
+  --color-wash: var(--wash);
+  --color-wash-2: var(--wash-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-rule: var(--rule);
+  --color-rule-soft: var(--rule-soft);
+  --color-field: var(--field);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-go: var(--go);
+  --color-no: var(--no);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --color-overlay: var(--overlay);
+
+  /* Geist for everything read, Geist Mono for what a machine wrote: keys, values, hashes, ids, code. */
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

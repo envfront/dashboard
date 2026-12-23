@@ -1,0 +1,5 @@
+# also what Tailwind skips when it looks for class names: a scanned dist/ would change the next build
+node_modules/
+dist/
+.dev/
+.DS_Store

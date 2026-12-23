@@ -1,0 +1,8 @@
+# Context = platform/: only this app and the shared Caddyfile go in.
+**/node_modules
+**/dist
+**/.dev
+**/.DS_Store
+backend
+site
+docs
