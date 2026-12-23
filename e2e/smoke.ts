@@ -139,6 +139,19 @@ try {
   // 7 setup page snippet contains public key
   await page.goto(`${BASE}/p/${pid}/setup`); await page.waitForLoadState('networkidle')
   const hasPk = (await page.content()).includes(pk); log('setup page has public key:', hasPk); await shot('06-setup')
+  // every stack's tab: its steps carry the key, the address names the stack, and the choice is remembered
+  const stacks = await page.locator('[data-stack]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.stack!))
+  for (const s of stacks) {
+    await page.locator(`[data-stack="${s}"]`).click()
+    await page.locator(`[data-setup-stack="${s}"]`).waitFor()
+    if (!page.url().endsWith(`?stack=${s}`)) throw new Error(`setup: address after picking ${s}: ${page.url()}`)
+    if (!(await page.locator('[data-setup-step]').allInnerTexts()).join('\n').includes(pk)) throw new Error(`setup: no public key in the steps for ${s}`)
+  }
+  await page.goto(`${BASE}/p/${pid}/setup`)
+  await page.locator(`[data-setup-stack="${stacks.at(-1)}"]`).waitFor()
+  await page.locator('[role=tab][aria-selected=true]').press('Home')
+  await page.locator(`[data-setup-stack="${stacks[0]}"]`).waitFor()
+  log('setup stacks:', stacks.join(' '))
   // 8 key rotation wizard: generate → (re-grant: self already granted) → deploy checkbox → activate → retire old → publish v3 with new key
   const getProject = () => page.evaluate(async (pid) => (await fetch(`/v1/projects/${pid}`, { credentials: 'include' })).json(), pid)
   const oldKid: string = proj.active_kid

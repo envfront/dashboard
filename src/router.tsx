@@ -21,7 +21,9 @@ import { OrgSSO } from '@/pages/sso'
 import { OrgSettings } from '@/pages/orgsettings'
 import { InvitePage } from '@/pages/invite'
 import { safeNext } from '@/lib/safeNext'
-import { ProjectGrants, ProjectLayout, ProjectOverview, ProjectSetup } from '@/pages/project'
+import { ProjectGrants, ProjectLayout, ProjectOverview } from '@/pages/project'
+import { ProjectSetup } from '@/pages/setup'
+import { isStack, type StackId } from '@/lib/stacks'
 
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
 
@@ -102,7 +104,12 @@ const newProjectRoute = createRoute({
 const orgSettingsRoute = createRoute({ getParentRoute: () => orgRoute, path: '/settings', component: OrgSettings })
 const projectRoute = createRoute({ getParentRoute: () => authed, path: '/p/$pid', component: ProjectLayout })
 const projectIndexRoute = createRoute({ getParentRoute: () => projectRoute, path: '/', component: ProjectOverview })
-const projectSetupRoute = createRoute({ getParentRoute: () => projectRoute, path: '/setup', component: ProjectSetup })
+const projectSetupRoute = createRoute({
+  getParentRoute: () => projectRoute,
+  path: '/setup',
+  validateSearch: (s: Record<string, unknown>): { stack?: StackId } => ({ stack: isStack(s.stack) ? s.stack : undefined }),
+  component: ProjectSetup,
+})
 const projectGrantsRoute = createRoute({ getParentRoute: () => projectRoute, path: '/grants', component: ProjectGrants })
 const projectKeysRoute = createRoute({ getParentRoute: () => projectRoute, path: '/keys', component: ProjectKeys })
 const projectWebhooksRoute = createRoute({ getParentRoute: () => projectRoute, path: '/webhooks', component: ProjectWebhooks })

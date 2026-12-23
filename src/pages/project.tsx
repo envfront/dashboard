@@ -1,7 +1,7 @@
 import { Link, Outlet, useParams, useRouteContext } from '@tanstack/react-router'
 import { useSetOrgCtx } from '@/components/orgctx'
 import { useState, type FormEvent } from 'react'
-import { ApiError, api, CDN_URL } from '@/api/client'
+import { ApiError, api } from '@/api/client'
 import { fetchUserPub, qk, useApiMutation, useEnvs, useGrants, useMembers, useOrg, useProject } from '@/api/hooks'
 import type { Env, Grant, Project } from '@/api/types'
 import { ensureUnlocked } from '@/components/unlock'
@@ -267,114 +267,6 @@ function SettingsBlock({ project }: { project: Project }) {
         </div>
       </form>
     </section>
-  )
-}
-
-export function ProjectSetup() {
-  const { pid } = useParams({ from: '/_authed/p/$pid/setup' })
-  const p = useProject(pid)
-  const envs = useEnvs(pid)
-  if (!p.data) return null
-  const keys = p.data.signing_keys.filter((k) => k.status === 'active').map((k) => k.pub)
-  const firstEnv = envs.data?.[0]?.slug ?? 'production'
-  const keysLit = keys.map((k) => `'${k}'`).join(', ')
-  const json = JSON.stringify({ projectId: pid, environments: { default: firstEnv }, publicKeys: keys, baseUrl: window.location.origin, cdnUrl: CDN_URL }, null, 2)
-  const vite = `// vite.config.ts
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import envfront from '@envfront/vite'
-
-export default defineConfig({
-  plugins: [react(), envfront()],   // reads envfront.json; embeds the latest verified release; writes src/envfront.d.ts
-})`
-  const envTs = `// src/env.ts — the one place the client is created; import it everywhere else
-import { createEnv } from '@envfront/core'
-
-export const env = createEnv({
-  ...__ENVFRONT_CONFIG__,              // projectId, environment, publicKeys, baseUrl — injected by @envfront/vite from envfront.json
-  embedded: __ENVFRONT_EMBEDDED__,     // release verified at build time: first render already has values, works offline
-  // environment: () => location.hostname.startsWith('staging') ? 'staging' : 'production',   // pick by hostname instead
-})`
-  const mainTsx = `// src/main.tsx — import env first so SSE connects and the embedded release is applied before anything renders
-import { env } from './env'
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { EnvProvider } from '@envfront/react'
-import { App } from './App'
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <EnvProvider env={env} fallback={<p>Loading…</p>}>
-      <App />
-    </EnvProvider>
-  </StrictMode>,
-)`
-  const usage = `// anywhere in React
-import { useEnvValue } from '@envfront/react'
-const apiUrl = useEnvValue('API_URL')        // typed via src/envfront.d.ts; re-renders only when API_URL changes
-
-// outside React (fetch helpers, analytics, …)
-import { env } from './env'
-env.get('API_URL')
-env.subscribe((values, meta) => console.log('env v' + meta.version, values))`
-  const inline = `// no Vite plugin: pass the options yourself (keep publicKeys in source control, they are the trust anchor)
-import { createEnv } from '@envfront/core'
-
-export const env = createEnv({
-  projectId: '${pid}',
-  environment: '${firstEnv}',
-  publicKeys: [${keysLit}],
-  baseUrl: '${CDN_URL}',
-})
-await env.ready   // first values arrive from the network; nothing is embedded`
-  const step = (n: number, title: string, why: string, code: string, lang?: string) => (
-    <section className="grid grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-3 gap-y-2 py-5" data-setup-step={n}>
-      <span className="step-no sm:row-span-2 sm:self-start" aria-hidden="true">
-        {n}
-      </span>
-      <h2 className="panel-title min-w-0">
-        <span className="sr-only">{n}. </span>
-        {title}
-      </h2>
-      <div className="col-span-2 min-w-0 space-y-2 sm:col-span-1 sm:col-start-2">
-        <p className="max-w-3xl text-[0.8125rem] leading-relaxed text-muted">{why}</p>
-        <Code text={code} lang={lang} />
-      </div>
-    </section>
-  )
-  return (
-    <div className="space-y-6">
-      <Notice>
-        The public keys in <Mono>envfront.json</Mono> are the <b>trust anchor</b>: the SDK verifies every release against them and never asks the server which key to trust. Review changes to that file like a
-        dependency bump.
-      </Notice>
-      <div className="card sm:px-6">
-      <PanelHead title="Setup SDK" />
-      <div className="divide-y divide-rule-soft">
-      {step(1, 'Install', 'Core does the fetching and verifying; react gives you hooks; vite embeds a verified release at build time and generates types.', 'bun add @envfront/core @envfront/react @envfront/vite   # or npm i')}
-      {step(
-        2,
-        'envfront.json (commit it)',
-        'One config file, read by both the Vite plugin (step 3) and the envfront CLI (pull, push, publish, run). The runtime client never reads it: step 4 gets these values injected at build time.',
-        json,
-        'json',
-      )}
-      {step(3, 'Vite plugin', 'Embeds the latest verified release into the bundle (no empty first paint, offline start, version floor), defines __ENVFRONT_CONFIG__ / __ENVFRONT_EMBEDDED__ and writes src/envfront.d.ts with your keys as types.', vite, 'ts')}
-      {step(4, 'src/env.ts', 'Create the client once, in its own module, from the injected config. Nothing from envfront.json is repeated here.', envTs, 'ts')}
-      {step(5, 'Import it first', 'The first import of src/main.tsx (or index.ts) so the SSE connection opens and the embedded release is applied before React mounts. EnvProvider shows the fallback only when there is no embedded release yet.', mainTsx, 'tsx')}
-      {step(6, 'Use the values', 'Hooks for components; env.get / env.subscribe anywhere else. Values update live when a release is published.', usage, 'ts')}
-      </div>
-      </div>
-      <details className="card text-sm" data-setup-inline>
-        <summary className="font-semibold">Not using Vite?</summary>
-        <p className="my-2 text-xs text-muted">Any bundler works: create the client with inline options instead of the injected config. You lose the build-time embed, so render after env.ready.</p>
-        <Code text={inline} lang="ts" />
-      </details>
-      <section className="space-y-2">
-        <PanelHead title="Delivery endpoints (public, cacheable)" />
-        <Code text={`${CDN_URL}/v1/p/${pid}/${firstEnv}/latest\n${CDN_URL}/v1/p/${pid}/${firstEnv}/events   (SSE)\n${CDN_URL}/v1/p/${pid}/${firstEnv}/chain`} />
-      </section>
-    </div>
   )
 }
 

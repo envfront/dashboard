@@ -14,6 +14,7 @@ bun test src         # crypto tests incl. Go interop vectors
 bun run build        # dist/ (index.html gets SRI integrity attributes)
 bun run build:hash   # build + dist/BUILD-HASH.txt manifest (reproducible-build check)
 bun run e2e          # browser smoke test against a running stack, see e2e/README.md
+bun e2e/stacks.ts    # builds and runs an app per stack from what the Setup SDK tab shows, see e2e/README.md
 ```
 
 Build-time env:
@@ -36,16 +37,17 @@ src/
     *.test.ts      bun tests
   api/             typed client (contract 10-api-contract.md), query hooks
   components/      ui primitives, Layout + UnlockModal, global unlock request
-  lib/             pure, unit-tested logic: expiry, rotation state, webhook signature, oauth urls, snippets,
+  lib/             pure, unit-tested logic: expiry, rotation state, webhook signature, oauth urls, snippets, stacks (the Setup SDK steps),
                    plans (catalogue + limits + 402 messages), billing (status banners), usage (aggregation + SVG bars), signers (sole-signer check), sso
   pages/           auth (+OAuth, SSO), home, me (account, tokens), mekey (+ passphrase change), org (layout + projects/teams/tokens, new project),
                    members (members, roles, invites, transfer, leave), billing, usage, audit (+ export), sso, invite (accept page),
-                   project (overview/setup/grants), keys (rotation wizard), webhooks, env (draft/releases)
+                   project (overview/grants), setup (Setup SDK, a tab per stack), keys (rotation wizard), webhooks, env (draft/releases)
   router.tsx       route tree; `_authed` layout route redirects to /login
 scripts/
   sri.ts           injectSri(): integrity attributes for built index.html (used by vite.config.ts), unit-tested
   build-hash.ts    dist/ manifest + --verify
 e2e/smoke.ts       Playwright smoke test (not part of bun test)
+e2e/stacks.ts      runs the Setup SDK steps of every stack
 ```
 
 ## UI kit
@@ -66,7 +68,7 @@ A tool people keep open while they work: neutral, quiet, quick to scan. It share
 - **Phones.** Tab strips scroll sideways, wide tables scroll inside their card (`table-wrap`), the draft editor stacks key over value, dialogs become bottom sheets.
 - **Looking at it.** `DASH_URL=… OUT=… bun e2e/tour.ts` photographs every screen in both themes at 1440 and 390 (see `e2e/README.md`).
 
-Routes: `/signup` `/login` `/device` `/invite/:token` `/` `/me` `/me/key` `/me/tokens` `/o/:org` (projects) `/o/:org/members` `/o/:org/billing` `/o/:org/usage` `/o/:org/audit` `/o/:org/sso` `/o/:org/new-project` `/p/:pid` `/p/:pid/setup` `/p/:pid/grants` `/p/:pid/keys` `/p/:pid/webhooks` `/p/:pid/env/:env` (draft) `/p/:pid/env/:env/releases`.
+Routes: `/signup` `/login` `/device` `/invite/:token` `/` `/me` `/me/key` `/me/tokens` `/o/:org` (projects) `/o/:org/members` `/o/:org/billing` `/o/:org/usage` `/o/:org/audit` `/o/:org/sso` `/o/:org/new-project` `/p/:pid` `/p/:pid/setup` (`?stack=react|next|vue|svelte|vanilla|node|other`) `/p/:pid/grants` `/p/:pid/keys` `/p/:pid/webhooks` `/p/:pid/env/:env` (draft) `/p/:pid/env/:env/releases`.
 
 ## Crypto flows
 

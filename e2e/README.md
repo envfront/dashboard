@@ -38,6 +38,15 @@ Not part of `bun test`; exit code 1 on any failure.
 
 `./e2e-ci.sh` starts `../../dev.sh`'s stack on a database of its own (`envfront_e2e_<time>_<pid>`), runs `smoke.ts` against it with the api log wired in (so the password-reset-by-mail step runs), takes the stack down and drops the database, whatever the result. Its exit code is the test's. Set `ENVFRONT_MONGO_URI` (or `ENVFRONT_TEST_MONGO_URI`) for a MongoDB other than `localhost:27017`. It refuses to run where a dev stack of the same checkout is up, because it would take that stack down: use another checkout or a test machine.
 
+## The Setup SDK steps: `stacks.ts`
+
+The Setup SDK tab shows whole files to paste (`src/lib/stacks.ts`). `stacks.ts` pastes them: for each stack it makes a bare app, installs the packages from npm, writes the tab's files as they are, type-checks, builds, and opens the result in a browser. The page must show the published value, take over a second release without a reload, and, where the Vite plugin embeds a release, start with the delivery server gone. It signs releases itself and serves them from a small delivery server, so it needs no envfront stack; it does need the network, for npm. About a minute, three stacks at a time. Run it after changing `src/lib/stacks.ts` or publishing SDK packages.
+
+```sh
+bun e2e/stacks.ts              # every stack
+bun e2e/stacks.ts next node    # only these
+```
+
 ## Screenshot tour
 
 `tour.ts` is for looking at the UI, not for asserting behaviour. It signs up a throwaway account, sets up its key, makes a project, a webhook, a saved draft and three releases, then writes a full-page PNG of every screen (plus the unlock modal, the account menu and the 404) to `$OUT/<light|dark>-<1440|390>/<nn>-<name>.png`. It needs a running stack with email verification off, takes about two and a half minutes, and exits 1 on any page error or console error. A line ending in `(scrolls sideways by Npx)` is a layout bug.
