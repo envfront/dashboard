@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from '@tanstack/react-query'
+import { keyRev } from '@/crypto/keyRev'
 import { api, ApiError, cdn } from './client'
 import type { Audit, Billing, ChainItem, Draft, Env, Envelope, Grant, Invite, List, Member, Org, Project, Providers, Release, SSOConfig, Team, Token, Usage, User, UserKey, Webhook, WebhookDelivery, Wrapped } from './types'
 
 export const qk = {
   me: ['me'] as const,
   userKey: ['me', 'user-key'] as const,
+  security: ['me', 'security'] as const,
   orgs: ['orgs'] as const,
   org: (org: string) => ['orgs', org] as const,
   teams: (org: string) => ['orgs', org, 'teams'] as const,
@@ -31,11 +33,20 @@ export const qk = {
 
 export type Me = { user: User; orgs: Org[]; org_limit?: number }
 
+/** The account as last seen: says whether the kept copy of the user key is still the right one. */
+let lastUser: User | null = null
+
 export async function fetchMe(): Promise<Me | null> {
   try {
-    return await api.get<Me>('/me')
+    const me = await api.get<Me>('/me')
+    lastUser = me.user
+    return me
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return null
+    if (e instanceof ApiError && e.status === 401) {
+      lastUser = null
+      dropUserKey()
+      return null
+    }
     throw e
   }
 }
@@ -88,7 +99,44 @@ export const useSSO = (org: string, enabled = true) =>
   useQuery({ queryKey: qk.sso(org), queryFn: () => api.get<SSOConfig>(`/orgs/${org}/sso`), enabled, retry: false })
 export const useMyTokens = () => useQuery({ queryKey: qk.myTokens, queryFn: () => api.get<List<Token>>('/me/tokens').then((r) => r.items) })
 
-export const fetchUserKey = () => api.get<UserKey>('/me/user-key')
+const USER_KEY = 'envfront:user-key'
+
+export type UserKeyInfo = { pub: string; kdf: UserKey['kdf']; has_recovery: boolean }
+/** What the key page shows; the encrypted key itself takes a confirmation, see fetchUserKey. */
+export const fetchUserKeyInfo = () => api.get<UserKeyInfo>('/me/user-key/info')
+
+/**
+ * The encrypted user key. The server hands it out only after a recent proof of identity, because whoever has it can try
+ * passphrases on their own machine. This browser keeps its copy (still encrypted) until sign-out, so publishing asks for
+ * the passphrase and nothing else. key_rev in /me is a hash of the blob: a changed passphrase makes the copy useless.
+ */
+export async function fetchUserKey(): Promise<UserKey> {
+  const kept = keptUserKey()
+  if (kept && lastUser?.key_rev && keyRev(kept) === lastUser.key_rev) return kept
+  const blob = await api.get<UserKey>('/me/user-key')
+  try {
+    localStorage.setItem(USER_KEY, JSON.stringify(blob))
+  } catch {
+    /* private mode: asked again next time */
+  }
+  return blob
+}
+
+function keptUserKey(): UserKey | null {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as UserKey | null
+  } catch {
+    return null
+  }
+}
+
+export function dropUserKey(): void {
+  try {
+    localStorage.removeItem(USER_KEY)
+  } catch {
+    /* nothing kept */
+  }
+}
 export const fetchMyGrants = (pid: string) => api.get<List<{ kid: string; wrapped: Wrapped }>>(`/projects/${pid}/grants/me`).then((r) => r.items)
 export const fetchUserPub = (userId: string) => api.get<{ user_id: string; pub: string }>(`/users/${userId}/pubkey`)
 

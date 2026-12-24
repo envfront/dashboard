@@ -18,7 +18,7 @@ export type StatusTone = 'zinc' | 'green' | 'amber' | 'red' | 'blue'
 export type StatusLabel = { label: string; tone: StatusTone; hint: string }
 
 /**
- * Subscription state next to a plan name. `none` means there is no Stripe subscription: normal on Free (nothing to
+ * Subscription state next to a plan name. `none` means there is no paid subscription: normal on Free (nothing to
  * show), and on a paid plan it means the plan was set by hand (operator or dev switch) rather than bought.
  */
 export function billingStatusLabel(status: BillingStatus | undefined | null, plan: Plan): StatusLabel | null {

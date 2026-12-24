@@ -7,6 +7,8 @@ describe('audit presentation', () => {
     expect(actionTone('key.retire')).toBe('red')
     expect(actionTone('platform.org_suspend')).toBe('red')
     expect(actionTone('billing.payment_failed')).toBe('amber')
+    expect(actionTone('user.2fa_off')).toBe('red')
+    expect(actionTone('user.recovery_code_used')).toBe('amber')
     expect(actionTone('webhook.create')).toBe('zinc')
     expect(actionTone('whatever')).toBe('zinc')
   })

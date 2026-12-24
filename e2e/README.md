@@ -36,7 +36,17 @@ Not part of `bun test`; exit code 1 on any failure.
 
 ## A stack of its own: `e2e-ci.sh`
 
-`./e2e-ci.sh` starts `../../dev.sh`'s stack on a database of its own (`envfront_e2e_<time>_<pid>`), runs `smoke.ts` against it with the api log wired in (so the password-reset-by-mail step runs), takes the stack down and drops the database, whatever the result. Its exit code is the test's. Set `ENVFRONT_MONGO_URI` (or `ENVFRONT_TEST_MONGO_URI`) for a MongoDB other than `localhost:27017`. It refuses to run where a dev stack of the same checkout is up, because it would take that stack down: use another checkout or a test machine.
+`./e2e-ci.sh` starts `../../dev.sh`'s stack on a database of its own (`envfront_e2e_<time>_<pid>`), runs `smoke.ts` against it with the api log wired in (so the password-reset-by-mail step runs), then `twofactor.ts` and the operator console's `../../admin/e2e/smoke.ts`, takes the stack down and drops the database, whatever the result. Its exit code is that of the first test that fails. Set `ENVFRONT_MONGO_URI` (or `ENVFRONT_TEST_MONGO_URI`) for a MongoDB other than `localhost:27017`. It refuses to run where a dev stack of the same checkout is up, because it would take that stack down: use another checkout or a test machine.
+
+## Two-factor authentication: `twofactor.ts`
+
+Uses Chromium's virtual authenticator as the passkey device and its own TOTP. It turns two-factor on with a passkey, adds an authenticator app, accepts the recovery key of the user key (a wrong one first), and signs in every way there is: password + passkey, password + code (a wrong one first), the passkey alone, a recovery code (twice: the second time it is refused), the recovery key of the user key. Then the confirmation before a dangerous action, new recovery codes, the encrypted key being downloaded once for two unlocks, an organization that requires two-factor, and turning it off by removing the last factor.
+
+```sh
+DASH_URL=http://localhost:44665 E2E_API_LOG=../.dev/logs/api.log SHOT_DIR=/tmp bun e2e/twofactor.ts
+```
+
+`E2E_API_LOG` is needed when the api verifies email (the code is read from the log). `E2E_DARK=1` and `E2E_PHONE=1` take the screenshots in the dark theme and at phone width. Two runs at once from one address run into the limit of 30 sign-ins a minute.
 
 ## The Setup SDK steps: `stacks.ts`
 

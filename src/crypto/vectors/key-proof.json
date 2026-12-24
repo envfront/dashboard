@@ -1,0 +1,10 @@
+{
+  "answer": "3TKD8OnzIz5lsy_Of-dYzuieFzYAefz5jyL5iweCvks",
+  "challenge": {
+    "epk": "4kx9iDw1lFn6mNII_2xPBfh0vYdc5p-4JZ5B-LS0tA0",
+    "nonce": "ZLELpK2qwP2PGRPd",
+    "ct": "w8pwwEfJ454zLTOQAEs4Z4oWOcjTHM27OUyhIK59Z5qFslKwQOaDqzNdsErtvR4d"
+  },
+  "priv": "hGj6cINdsfqPRYuEUb-tuMpTlGVjci9eeC4-bcR-Js0",
+  "pub": "8OPgpk3FcS2ybpzu936f1dU5YzftBfa_HAKYTgL_qH8"
+}

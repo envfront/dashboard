@@ -42,6 +42,12 @@ export function MePage() {
             {hasPassword ? 'Change' : 'Set one'}
           </button>
         </Row>
+        <Row k="Two-factor authentication" hint="A second step after the password">
+          {me.user.two_factor ? <Badge tone="green">On</Badge> : <Badge>Off</Badge>}
+          <Link to="/me/security" className="btn btn-sm ml-auto" data-security-link>
+            {me.user.two_factor ? 'Manage' : 'Turn on'}
+          </Link>
+        </Row>
         <Row k="Linked logins">
           {linked.size ? (
             <span className="flex gap-1">

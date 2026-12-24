@@ -2,13 +2,13 @@ import { Link, useNavigate, useParams, useRouter } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api } from '@/api/client'
-import { fetchMe, qk, useApiMutation, useOrg } from '@/api/hooks'
+import { fetchMe, qk, useApiMutation, useMembers, useOrg } from '@/api/hooks'
 import type { Org } from '@/api/types'
 import { confirmThen } from '@/components/confirm'
 import { toast } from '@/components/toast'
 import { KIND_HINT, kindLabel, planLabel, roleLabel } from '@/lib/labels'
 import { CopyText } from '@/components/copy'
-import { Badge, ErrorBox, Field, Notice, Spinner, fmtDate, PanelHead } from '@/components/ui'
+import { Badge, ErrorBox, Field, Notice, Spinner, fmtDate, plural, PanelHead } from '@/components/ui'
 import { isOrgAdmin } from './org'
 
 /** /o/:org/settings — general (rename), identifiers, and, for the owner, deleting the organization. */
@@ -21,6 +21,7 @@ export function OrgSettings() {
     <div className="grid items-start gap-6 md:grid-cols-2" data-org-settings>
       <GeneralBlock org={o.data} />
       <InfoBlock org={o.data} />
+      <TwoFactorBlock org={o.data} />
       {o.data.role === 'owner' ? <DangerBlock org={o.data} /> : null}
     </div>
   )
@@ -101,6 +102,56 @@ function InfoBlock({ org }: { org: Org }) {
         </Link>{' '}
         page.
       </p>
+    </section>
+  )
+}
+
+/** The owner's rule: members without a second factor cannot open anything in the org. */
+function TwoFactorBlock({ org }: { org: Org }) {
+  const members = useMembers(org.slug)
+  const on = org.require_two_factor === true
+  const without = (members.data ?? []).filter((m) => m.two_factor === false)
+  const set = useApiMutation((required: boolean) => api.put<Org>(`/orgs/${org.slug}/two-factor`, { required }), () => [qk.org(org.slug), qk.orgs])
+  const flip = () => set.mutate(!on, { onSuccess: () => toast(on ? 'Two-factor authentication is optional' : 'Two-factor authentication is required') })
+  return (
+    <section className="card text-sm md:col-span-2" data-org-2fa={on ? 'required' : 'optional'}>
+      <PanelHead title="Two-factor authentication" aside={on ? <Badge tone="green">Required</Badge> : <Badge>Optional</Badge>} />
+      <p className="mt-2 max-w-3xl leading-relaxed text-ink-2">
+        {on ? 'Members without a second step cannot open this organization.' : 'When required, members without a second step cannot open this organization until they turn it on.'} Members who sign in through your organization's SSO follow its rules
+        instead. Organization tokens, such as those in CI, keep working.
+      </p>
+      {without.length ? (
+        <p className="mt-2 max-w-3xl leading-relaxed text-muted" data-without-2fa={without.length}>
+          {plural(without.length, 'member')} without it: {without.map((m) => m.email).join(', ')}.
+        </p>
+      ) : null}
+      <ErrorBox error={set.error} />
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-rule-soft pt-4">
+        {org.role === 'owner' ? (
+          <button
+            type="button"
+            className="btn"
+            disabled={set.isPending}
+            onClick={() =>
+              on
+                ? confirmThen({ title: 'Make two-factor authentication optional?', body: `Members of ${org.name} can log in with a password alone again.`, confirmLabel: 'Make optional', danger: true }, flip)
+                : confirmThen(
+                    {
+                      title: 'Require two-factor authentication?',
+                      body: without.length ? `${without.map((m) => m.email).join(', ')} cannot open ${org.name} until they turn it on.` : `Everyone in ${org.name} has it already. New members have to turn it on first.`,
+                      confirmLabel: 'Require it',
+                    },
+                    flip,
+                  )
+            }
+            data-org-2fa-toggle
+          >
+            {set.isPending ? 'Saving…' : on ? 'Make optional' : 'Require it'}
+          </button>
+        ) : (
+          <span className="text-xs text-muted">Only the owner can change this.</span>
+        )}
+      </div>
     </section>
   )
 }

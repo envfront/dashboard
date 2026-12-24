@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate, useParams, useRouteContext, useSearch } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
-import { api } from '@/api/client'
+import { ApiError, api } from '@/api/client'
 import { qk, useApiMutation, useOrg, useProjects, useTeams, useTokens } from '@/api/hooks'
 import type { Org, Project, Team, TeamVisibility, Token } from '@/api/types'
 import { useSetOrgCtx } from '@/components/orgctx'
@@ -14,8 +14,31 @@ import { effectiveLimits, isUnlimited, teamsNotice } from '@/lib/plans'
 import { Select } from '@/components/select'
 import { TeamSettingsModal, VISIBILITY_OPTIONS, visibilityHint, visibilityLabel } from './team'
 import { confirmThen } from '@/components/confirm'
+import { LeaveBlock } from './members'
 
 export const isOrgAdmin = (o: Pick<Org, 'role'>) => o.role === 'owner' || o.role === 'admin'
+
+const needsTwoFactor = (e: unknown) => e instanceof ApiError && e.code === 'org_2fa_required'
+
+/** The org asks for a second factor and this account has none: what to do about it, or the way out. */
+function OrgLocked({ slug }: { slug: string }) {
+  const { me } = useRouteContext({ from: '/_authed' })
+  const org = me?.orgs.find((x) => x.slug === slug || x.id === slug)
+  return (
+    <div className="mx-auto max-w-2xl space-y-6" data-org-locked>
+      <section className="card text-sm">
+        <PanelHead title={`${org?.name ?? 'This organization'} requires two-factor authentication`} as="h1" />
+        <p className="mt-2 leading-relaxed text-ink-2">Its owner lets in only members who log in with a second step: a passkey or an authenticator app. Turn it on for your account and this page opens.</p>
+        <div className="mt-4 flex justify-end border-t border-rule-soft pt-4">
+          <Link to="/me/security" className="btn btn-primary">
+            Turn on two-factor authentication
+          </Link>
+        </div>
+      </section>
+      {org ? <LeaveBlock org={org} /> : null}
+    </div>
+  )
+}
 
 /** /o/:org layout: header + tabs; children render the sections. */
 export function OrgLayout() {
@@ -23,6 +46,7 @@ export function OrgLayout() {
   const o = useOrg(org)
   useSetOrgCtx(o.data ? { id: o.data.id, slug: o.data.slug, name: o.data.name, plan: o.data.plan, role: o.data.role } : null)
   if (o.isLoading) return <Spinner />
+  if (needsTwoFactor(o.error)) return <OrgLocked slug={org} />
   if (o.error) return <ErrorBox error={o.error} />
   if (!o.data) return null
   const admin = isOrgAdmin(o.data)

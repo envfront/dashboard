@@ -4,9 +4,11 @@ import { useState } from 'react'
 import { ApiError, api } from '@/api/client'
 import { qk, useBilling, useMembers, useOrg, useTeams } from '@/api/hooks'
 import type { List, Plan, Project } from '@/api/types'
+import { confirmDialog } from '@/components/confirm'
+import { toast } from '@/components/toast'
 import { Badge, ErrorBox, Mono, Notice, Spinner, fmtDate, plural, PanelHead } from '@/components/ui'
 import { billingStatusLabel } from '@/lib/labels'
-import { checkoutReturn, checkoutReturnMessage, statusBanner } from '@/lib/billing'
+import { changeConfirm, changeDone, changeName, checkoutReturn, checkoutReturnMessage, statusBanner, type ChangeResult, type PlanChange } from '@/lib/billing'
 import { PLANS, effectiveLimits, fmtBytes, fmtLimit, fmtNum, gauge, planInfo, priceLine, yearlySavings, type Gauge, type PlanInfo } from '@/lib/plans'
 
 export function OrgBilling() {
@@ -22,7 +24,8 @@ export function OrgBilling() {
   const qc = useQueryClient()
   const [interval, setInterval] = useState<'month' | 'year'>('month')
   const [busy, setBusy] = useState<string>('')
-  const [err, setErr] = useState<unknown>(null)
+  // Shown under the button that failed: the plan cards are taller than the screen. '' = the current plan panel.
+  const [err, setErr] = useState<{ at: Plan | ''; error: unknown } | null>(null)
   const [devMsg, setDevMsg] = useState('')
   if (!o.data) return <Spinner />
   if (o.data.role !== 'owner') return <Notice tone="warn">Only the organization owner can see billing.</Notice>
@@ -35,15 +38,34 @@ export function OrgBilling() {
   const retMsg = checkoutReturnMessage(ret)
   const banner = statusBanner(b?.status ?? o.data.billing?.status, { graceUntil: b?.grace_until ?? o.data.billing?.grace_until, periodEnd: b?.current_period_end ?? o.data.billing?.current_period_end, cancelAtPeriodEnd: b?.cancel_at_period_end ?? o.data.billing?.cancel_at_period_end })
 
-  const go = async (what: 'checkout' | 'portal', target?: Plan) => {
+  const go = async (what: 'checkout' | 'portal', at: Plan | '' = '') => {
     setErr(null)
-    setBusy(what + (target ?? ''))
+    setBusy(what + at)
     try {
-      const r = what === 'checkout' ? await api.post<{ url: string }>(`/orgs/${org}/billing/checkout`, { plan: target, interval }) : await api.post<{ url: string }>(`/orgs/${org}/billing/portal`)
+      const r = what === 'checkout' ? await api.post<{ url: string }>(`/orgs/${org}/billing/checkout`, { plan: at, interval }) : await api.post<{ url: string }>(`/orgs/${org}/billing/portal`)
       if (!/^https:\/\//.test(r.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(r.url)) throw new Error('billing returned a non-https URL; refusing to redirect')
       window.location.assign(r.url)
     } catch (e) {
-      setErr(e)
+      setErr({ at, error: e })
+      setBusy('')
+    }
+  }
+
+  // A live subscription is changed, never bought a second time.
+  const current: PlanChange | null = b?.subscribed && plan !== 'free' ? { plan, interval: b.interval === 'year' ? 'year' : 'month' } : null
+  const pending: PlanChange | null = current && b?.pending_plan ? { plan: b.pending_plan, interval: b.pending_interval === 'year' ? 'year' : 'month' } : null
+  const change = async (to: PlanChange, ask = true) => {
+    if (!current) return
+    if (ask && !(await confirmDialog(changeConfirm(current, to, b?.current_period_end)))) return
+    setErr(null)
+    setBusy('change' + to.plan)
+    try {
+      const r = await api.post<ChangeResult>(`/orgs/${org}/billing/change`, to)
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.billing(org) }), qc.invalidateQueries({ queryKey: qk.org(org) }), qc.invalidateQueries({ queryKey: qk.orgs })])
+      toast(changeDone(r, b?.current_period_end), 5000)
+    } catch (e) {
+      setErr({ at: to.plan, error: e })
+    } finally {
       setBusy('')
     }
   }
@@ -58,7 +80,7 @@ export function OrgBilling() {
       await Promise.all([qc.invalidateQueries({ queryKey: qk.billing(org) }), qc.invalidateQueries({ queryKey: qk.org(org) }), qc.invalidateQueries({ queryKey: qk.orgs })])
       setDevMsg(`Plan switched to ${planInfo(target).name} (dev, no subscription).`)
     } catch (e) {
-      setErr(e)
+      setErr({ at: target, error: e })
     } finally {
       setBusy('')
     }
@@ -75,7 +97,7 @@ export function OrgBilling() {
       {billing.error && !(billing.error instanceof ApiError && billing.error.status === 404) ? <ErrorBox error={billing.error} /> : null}
       {enabled === false ? (
         <Notice tone="warn" >
-          <span data-billing-disabled>Billing is not configured on this server (no Stripe keys). Plans can only be changed by an operator.</span>
+          <span data-billing-disabled>Billing is not configured on this server (no Polar access token). Plans can only be changed by an operator.</span>
         </Notice>
       ) : null}
       {banner ? (
@@ -83,10 +105,20 @@ export function OrgBilling() {
           <b>{banner.title}.</b> {banner.body}
         </Notice>
       ) : null}
+      {current && pending ? (
+        <Notice tone="info">
+          <span data-pending-plan={pending.plan}>
+            <b>Change scheduled.</b> {changeName(pending)} starts {b?.current_period_end ? `on ${new Date(b.current_period_end).toLocaleDateString()}` : 'with the next period'}.{' '}
+            <button className="underline" onClick={() => void change(current, false)} disabled={busy !== ''} data-keep-plan>
+              Keep {changeName(current)}
+            </button>
+          </span>
+        </Notice>
+      ) : null}
       {devSwitch ? (
         <Notice tone="warn">
           <span data-dev-plan-switch>
-            <b>Dev plan switch is on</b> (<Mono>ENVFRONT_DEV_PLAN_SWITCH=true</Mono>). The plan buttons below change the plan directly, without Stripe. {devMsg ? <span data-dev-plan-msg>{devMsg}</span> : null}
+            <b>Dev plan switch is on</b> (<Mono>ENVFRONT_DEV_PLAN_SWITCH=true</Mono>). The plan buttons below change the plan directly, without a checkout. {devMsg ? <span data-dev-plan-msg>{devMsg}</span> : null}
           </span>
         </Notice>
       ) : null}
@@ -112,6 +144,11 @@ export function OrgBilling() {
             </button>
           ) : null}
         </div>
+        {err?.at === '' ? (
+          <div className="mt-3">
+            <ErrorBox error={err.error} />
+          </div>
+        ) : null}
       </section>
 
       <section>
@@ -135,11 +172,10 @@ export function OrgBilling() {
           />
           <div className="grid divide-rule-soft max-md:divide-y md:grid-cols-3 md:divide-x">
             {PLANS.map((p) => (
-              <PlanCard key={p.id} p={p} plan={plan} interval={interval} enabled={enabled} busy={busy} go={go} devGo={devSwitch ? devGo : undefined} />
+              <PlanCard key={p.id} p={p} plan={plan} interval={interval} enabled={enabled} busy={busy} go={go} current={current} pending={pending} change={change} error={err?.at === p.id ? err.error : null} devGo={devSwitch ? devGo : undefined} />
             ))}
           </div>
         </div>
-        <ErrorBox error={err} />
         <p className="mt-3 max-w-4xl text-xs leading-relaxed text-muted">
           End-to-end signing, chain verification, CLI-only mode, key rotation and the audit log are in Free. Prices are per organization, not per seat; taxes may apply. Need SAML, a self-hosted delivery node or an SLA? Contact us.
         </p>
@@ -193,7 +229,7 @@ export function OrgBilling() {
   )
 }
 
-function PlanCard({ p, plan, interval, enabled, busy, go, devGo }: { p: PlanInfo; plan: Plan; interval: 'month' | 'year'; enabled: boolean | undefined; busy: string; go: (what: 'checkout' | 'portal', target?: Plan) => Promise<void>; devGo?: (target: Plan) => Promise<void> }) {
+function PlanCard({ p, plan, interval, enabled, busy, go, current: sub, pending, change, error, devGo }: { p: PlanInfo; plan: Plan; interval: 'month' | 'year'; enabled: boolean | undefined; busy: string; go: (what: 'checkout' | 'portal', at?: Plan | '') => Promise<void>; current: PlanChange | null; pending: PlanChange | null; change: (to: PlanChange) => Promise<void>; error: unknown; devGo?: (target: Plan) => Promise<void> }) {
   const current = p.id === plan
   const popular = p.id === 'team'
   const upgradable = p.id !== 'free' && !current && enabled !== false
@@ -234,19 +270,32 @@ function PlanCard({ p, plan, interval, enabled, busy, go, devGo }: { p: PlanInfo
           <button className="btn w-full justify-center text-warn!" onClick={() => void devGo(p.id)} disabled={busy !== ''} data-dev-plan={p.id}>
             {busy === 'dev' + p.id ? 'Switching…' : `Use ${p.name} (dev)`}
           </button>
+        ) : pending?.plan === p.id && pending.interval === interval ? (
+          <button className="btn w-full justify-center" disabled data-scheduled={p.id}>
+            Scheduled
+          </button>
+        ) : sub && current && sub.interval !== interval && enabled !== false ? (
+          <button className="btn w-full justify-center" onClick={() => void change({ plan: p.id, interval })} disabled={busy !== ''} data-change-interval={interval}>
+            {busy === 'change' + p.id ? 'Changing…' : interval === 'year' ? 'Switch to yearly billing' : 'Switch to monthly billing'}
+          </button>
         ) : upgradable ? (
-          <button className={`btn w-full justify-center ${popular ? 'btn-primary' : ''}`} onClick={() => void go('checkout', p.id)} disabled={busy !== ''} data-upgrade={p.id}>
-            {busy === 'checkout' + p.id ? 'Redirecting…' : plan === 'free' || p.id === 'org' ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
+          <button className={`btn w-full justify-center ${popular ? 'btn-primary' : ''}`} onClick={() => void (sub ? change({ plan: p.id, interval }) : go('checkout', p.id))} disabled={busy !== ''} data-upgrade={p.id}>
+            {busy === 'checkout' + p.id ? 'Redirecting…' : busy === 'change' + p.id ? 'Changing…' : plan === 'free' || p.id === 'org' ? `Upgrade to ${p.name}` : `Switch to ${p.name}`}
           </button>
         ) : current && p.id !== 'free' && enabled !== false ? (
-          <button className="btn w-full justify-center" onClick={() => void go('portal')} disabled={busy !== ''}>
-            Change or cancel
+          <button className="btn w-full justify-center" onClick={() => void go('portal', p.id)} disabled={busy !== ''}>
+            {busy === 'portal' + p.id ? 'Opening…' : 'Manage or cancel'}
           </button>
         ) : (
           <button className="btn w-full justify-center" disabled>
             {current ? 'Your plan' : enabled === false ? 'Billing disabled' : 'Included'}
           </button>
         )}
+        {error ? (
+          <div className="mt-2">
+            <ErrorBox error={error} />
+          </div>
+        ) : null}
       </div>
       <dl className="mt-4 text-[0.8125rem]">
         {rows.map(([k, v]) => (

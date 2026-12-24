@@ -114,6 +114,15 @@ export const PLAN_ERROR_CODES = new Set(['plan_limit', 'billing_read_only'])
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null
   if (error instanceof ApiError && PLAN_ERROR_CODES.has(error.code)) return <PlanLimitNotice error={error} />
+  if (error instanceof ApiError && error.code === 'org_2fa_required')
+    return (
+      <div className="notice notice-warn" role="alert" data-errorbox data-needs-2fa>
+        This organization requires two-factor authentication.{' '}
+        <Link to="/me/security" className="underline">
+          Turn it on for your account
+        </Link>
+      </div>
+    )
   const hint = unverifiedHint(error)
   if (hint) return <Notice tone="warn">{hint}</Notice>
   const msg = error instanceof Error ? error.message : String(error)

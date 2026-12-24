@@ -10,6 +10,7 @@ import type { Project } from '@/api/types'
 const ORG_SECTIONS: Record<string, string> = { members: 'Members', usage: 'Usage', audit: 'Audit log', billing: 'Billing', sso: 'SSO', settings: 'Settings', 'new-project': 'New project' }
 const PROJECT_SECTIONS: Record<string, string> = { setup: 'Setup SDK', grants: 'Signers', keys: 'Keys', webhooks: 'Webhooks' }
 const STATIC: [prefix: string, title: string][] = [
+  ['/login/verify', 'Confirm it is you'],
   ['/login', 'Log in'],
   ['/signup', 'Create account'],
   ['/forgot-password', 'Reset password'],
@@ -18,6 +19,7 @@ const STATIC: [prefix: string, title: string][] = [
   ['/invite', 'Invitation'],
   ['/device', 'Approve CLI login'],
   ['/me/key', 'Your key'],
+  ['/me/security', 'Security'],
   ['/me/tokens', 'CLI tokens'],
   ['/me', 'Account'],
 ]

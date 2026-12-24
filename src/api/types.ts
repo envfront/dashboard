@@ -1,6 +1,6 @@
 // Mirrors plan/10-api-contract.md
 export type OAuthLink = { provider: string }
-export type User = { id: string; email: string; name: string; has_user_key: boolean; has_password?: boolean; oauth?: OAuthLink[]; email_verified?: boolean; created_at: string }
+export type User = { id: string; email: string; name: string; has_user_key: boolean; has_password?: boolean; two_factor?: boolean; key_rev?: string; oauth?: OAuthLink[]; email_verified?: boolean; created_at: string }
 export type OrgKind = 'personal' | 'team' | 'org'
 export type OrgRole = 'owner' | 'admin' | 'member'
 export type TeamRole = 'admin' | 'member' | 'viewer'
@@ -20,7 +20,7 @@ export type Limits = {
 }
 export type BillingStatus = 'none' | 'active' | 'trialing' | 'past_due' | 'read_only' | 'canceled'
 export type OrgBillingInfo = { status: BillingStatus; current_period_end?: string | null; cancel_at_period_end?: boolean; grace_until?: string | null }
-export type Org = { id: string; slug: string; name: string; kind: OrgKind; plan: Plan; role: OrgRole; created_at: string; limits?: Limits; billing?: OrgBillingInfo }
+export type Org = { id: string; slug: string; name: string; kind: OrgKind; plan: Plan; role: OrgRole; created_at: string; limits?: Limits; billing?: OrgBillingInfo; require_two_factor?: boolean }
 export type UsageTotals = { requests: number; sse_peak: number; bytes: number }
 export type Billing = {
   enabled?: boolean
@@ -28,11 +28,17 @@ export type Billing = {
   status: BillingStatus
   current_period_end?: string | null
   cancel_at_period_end?: boolean
+  interval?: 'month' | 'year' | ''
+  /** Plan and interval that start with the next period (a scheduled downgrade). */
+  pending_plan?: Plan | ''
+  pending_interval?: 'month' | 'year' | ''
+  /** There is a live subscription: plans are changed (POST billing/change), not bought again. */
+  subscribed?: boolean
   grace_until?: string | null
   seats?: number
   limits?: Limits
   usage_month?: UsageTotals
-  /** ENVFRONT_DEV_PLAN_SWITCH: plan buttons switch the plan directly (no Stripe). */
+  /** ENVFRONT_DEV_PLAN_SWITCH: plan buttons switch the plan directly (no checkout). */
   dev_plan_switch?: boolean
 }
 export type Invite = {
@@ -70,7 +76,7 @@ export type SSOConfig = {
 export type SSOLookup = { org_slug: string; enabled: boolean }
 export type TeamVisibility = 'org' | 'private'
 export type Team = { id: string; org_id: string; slug: string; name: string; role: TeamRole | null; visibility?: TeamVisibility | '' }
-export type Member = { user_id: string; email: string; name: string; role: OrgRole; team_roles: Record<string, TeamRole>; has_user_key: boolean }
+export type Member = { user_id: string; email: string; name: string; role: OrgRole; team_roles: Record<string, TeamRole>; has_user_key: boolean; two_factor?: boolean }
 export type SigningKeyInfo = { kid: string; pub: string; status: 'active' | 'retired'; created_at: string; created_by: string; grants?: number }
 export type ProjectSettings = { origins: string[]; sse_enabled: boolean; default_expires_days: number }
 export type Project = {

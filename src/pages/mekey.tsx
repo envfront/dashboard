@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouteContext, useRouter } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import type { KeyResetImpact, KeyResetProject, KeyResetResult, UserKey } from '@/api/types'
-import { api } from '@/api/client'
-import { fetchUserKey, fetchMe, qk } from '@/api/hooks'
+import { ApiError, api } from '@/api/client'
+import { fetchUserKey, fetchUserKeyInfo, fetchMe, qk } from '@/api/hooks'
 import { RESET_PHRASE, impactLine, phraseOK, splitImpact } from '@/lib/keyReset'
+import { confirmFirst } from '@/lib/security'
 import { encryptUserKey, formatRecoveryKey, generateX25519, newRecoveryKey } from '@/crypto/keys'
 import { recoverUserKey, reencryptUserKey } from '@/crypto/rekey'
 import { keystore } from '@/crypto/keystore'
@@ -30,16 +31,25 @@ function RecoveryKey({ value }: { value: string }) {
 
 function KeyStatus() {
   const ks = useKeystore()
-  const blob = useQuery({ queryKey: qk.userKey, queryFn: fetchUserKey })
+  const blob = useQuery({ queryKey: qk.userKey, queryFn: fetchUserKeyInfo })
   const [open, setOpen] = useState(false)
-  const [change, setChange] = useState(false)
-  const [recover, setRecover] = useState(false)
+  // both forms need the encrypted key itself, which the server gives only after a recent confirmation
+  const [form, setForm] = useState<{ kind: 'change' | 'recover'; blob: UserKey } | null>(null)
+  const [err, setErr] = useState<unknown>(null)
+  const openForm = async (kind: 'change' | 'recover') => {
+    setErr(null)
+    try {
+      setForm({ kind, blob: await fetchUserKey() })
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'reauth_cancelled')) setErr(e)
+    }
+  }
   const [reset, setReset] = useState(false)
   return (
     <div className="grid items-start gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-      {blob.error ? (
+      {(blob.error ?? err) ? (
         <div className="lg:col-span-2">
-          <ErrorBox error={blob.error} />
+          <ErrorBox error={blob.error ?? err} />
         </div>
       ) : null}
       <div className="card min-w-0 text-sm">
@@ -53,7 +63,7 @@ function KeyStatus() {
           <Fact k="Recovery copy">
             {blob.isLoading ? (
               <Skeleton className="h-4 w-16" />
-            ) : blob.data?.recovery_priv_enc ? (
+            ) : blob.data?.has_recovery ? (
               <Badge tone="green" title="A copy encrypted with your recovery key is stored">Present</Badge>
             ) : (
               <Badge tone="amber" title="No recovery copy: a forgotten passphrase cannot be reset">Missing</Badge>
@@ -61,12 +71,12 @@ function KeyStatus() {
           </Fact>
         </Facts>
         <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-rule-soft pt-4">
-          {blob.data?.recovery_priv_enc ? (
-            <button className="btn" onClick={() => setRecover(true)} data-recover-passphrase>
+          {blob.data?.has_recovery ? (
+            <button className="btn" onClick={() => void openForm('recover')} data-recover-passphrase>
               Forgot passphrase? Use recovery key
             </button>
           ) : null}
-          <button className="btn" onClick={() => setChange(true)} data-change-passphrase>
+          <button className="btn" onClick={() => void openForm('change')} data-change-passphrase>
             Change passphrase
           </button>
           {ks.unlocked ? (
@@ -99,8 +109,8 @@ function KeyStatus() {
         </div>
       </div>
       {open ? <UnlockModal onClose={() => setOpen(false)} /> : null}
-      {change && blob.data ? <ChangePassphrase blob={blob.data} onClose={() => setChange(false)} /> : null}
-      {recover && blob.data ? <RecoverPassphrase blob={blob.data} onClose={() => setRecover(false)} /> : null}
+      {form?.kind === 'change' ? <ChangePassphrase blob={form.blob} onClose={() => setForm(null)} /> : null}
+      {form?.kind === 'recover' ? <RecoverPassphrase blob={form.blob} onClose={() => setForm(null)} /> : null}
       {reset ? <ResetUserKey onClose={() => setReset(false)} /> : null}
     </div>
   )
@@ -171,7 +181,7 @@ function ResetUserKey({ onClose }: { onClose: () => void }) {
       {step === 1 ? (
         <div className="space-y-3" data-reset-step="1">
           {impact.isLoading ? <Spinner /> : null}
-          <ErrorBox error={impact.error} />
+          <ErrorBox error={impact.error ?? err} />
           {impact.data ? (
             <>
               <Notice tone="warn">
@@ -200,7 +210,7 @@ function ResetUserKey({ onClose }: { onClose: () => void }) {
             <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>
-            <button className="btn btn-danger" disabled={!impact.data || !phraseOK(phrase)} onClick={() => setStep(2)} data-reset-continue>
+            <button className="btn btn-danger" disabled={!impact.data || !phraseOK(phrase)} onClick={() => confirmFirst().then((ok) => ok && setStep(2), setErr)} data-reset-continue>
               Continue
             </button>
           </div>
@@ -285,7 +295,7 @@ function KeySetup() {
     if (pass.length < 10) return setErr(new Error('Passphrase must be at least 10 characters'))
     if (pass !== pass2) return setErr(new Error('Passphrases do not match'))
     setErr(null)
-    setStep(2)
+    confirmFirst().then((ok) => ok && setStep(2), setErr)
   }
 
   const finish = async () => {
@@ -366,7 +376,7 @@ function RecoverPassphrase({ blob, onClose }: { blob: UserKey; onClose: () => vo
     if (pass.length < 10) return setErr(new Error('New passphrase must be at least 10 characters'))
     if (pass !== pass2) return setErr(new Error('Passphrases do not match'))
     setErr(null)
-    setStep(2)
+    confirmFirst().then((ok) => ok && setStep(2), setErr)
   }
   const finish = async () => {
     setBusy(true)
@@ -375,7 +385,7 @@ function RecoverPassphrase({ blob, onClose }: { blob: UserKey; onClose: () => vo
       const { blob: fresh, priv } = await recoverUserKey(blob, recoveryIn, pass, recovery)
       await api.put('/me/user-key', fresh)
       keystore.unlockWith(priv)
-      await qc.invalidateQueries({ queryKey: qk.userKey })
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.userKey }), qc.fetchQuery({ queryKey: qk.me, queryFn: fetchMe, staleTime: 0 }).catch(() => null)])
       setRecoveryIn('')
       setPass('')
       setPass2('')
@@ -464,7 +474,7 @@ function ChangePassphrase({ blob, onClose }: { blob: UserKey; onClose: () => voi
     if (pass !== pass2) return setErr(new Error('Passphrases do not match'))
     if (pass === oldPass) return setErr(new Error('New passphrase must differ from the old one'))
     setErr(null)
-    setStep(2)
+    confirmFirst().then((ok) => ok && setStep(2), setErr)
   }
   const finish = async () => {
     setBusy(true)
@@ -473,7 +483,7 @@ function ChangePassphrase({ blob, onClose }: { blob: UserKey; onClose: () => voi
       const { blob: fresh, priv } = await reencryptUserKey(blob, oldPass, pass, recovery)
       await api.put('/me/user-key', fresh)
       keystore.unlockWith(priv)
-      await qc.invalidateQueries({ queryKey: qk.userKey })
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.userKey }), qc.fetchQuery({ queryKey: qk.me, queryFn: fetchMe, staleTime: 0 }).catch(() => null)])
       setOldPass('')
       setPass('')
       setPass2('')

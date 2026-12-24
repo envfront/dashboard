@@ -1,11 +1,14 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { ApiError } from '@/api/client'
 import { fetchMe, qk, type Me } from '@/api/hooks'
 import { Layout, NotFoundPage, RouteErrorPage } from '@/components/Layout'
 import { Spinner } from '@/components/ui'
 import { VerifyPage, VerifyTokenPage } from '@/pages/verify'
 import { ForgotPasswordPage, ResetPasswordPage, ResetPasswordTokenPage } from '@/pages/password'
 import { DevicePage, LoginPage, SignupPage } from '@/pages/auth'
+import { VerifyLoginPage } from '@/pages/verifylogin'
+import { MeSecurityPage } from '@/pages/security'
 import { DraftTab, EnvLayout, ReleasesTab } from '@/pages/env'
 import { HomePage } from '@/pages/home'
 import { ProjectKeys } from '@/pages/keys'
@@ -25,7 +28,9 @@ import { ProjectGrants, ProjectLayout, ProjectOverview } from '@/pages/project'
 import { ProjectSetup } from '@/pages/setup'
 import { isStack, type StackId } from '@/lib/stacks'
 
-export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
+// the server's "no" stays a no: only a lost connection or a 5xx is worth a second try
+const retry = (failures: number, e: unknown) => failures < 1 && !(e instanceof ApiError && e.status < 500)
+export const queryClient = new QueryClient({ defaultOptions: { queries: { retry, refetchOnWindowFocus: false } } })
 
 type Ctx = { queryClient: QueryClient }
 
@@ -51,6 +56,15 @@ const loginRoute = createRoute({
   }),
   beforeLoad: skipWhenSignedIn,
   component: LoginPage,
+})
+
+// The first step is behind; the server sends OAuth and SSO sign-ins here itself.
+const verifyLoginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/login/verify',
+  validateSearch: (s: Record<string, unknown>): { next?: string } => ({ next: typeof s.next === 'string' ? s.next : undefined }),
+  beforeLoad: skipWhenSignedIn,
+  component: VerifyLoginPage,
 })
 
 const signupRoute = createRoute({
@@ -86,6 +100,7 @@ const deviceRoute = createRoute({
 })
 const meRoute = createRoute({ getParentRoute: () => authed, path: '/me', component: MePage })
 const meTokensRoute = createRoute({ getParentRoute: () => authed, path: '/me/tokens', component: MeTokensPage })
+const meSecurityRoute = createRoute({ getParentRoute: () => authed, path: '/me/security', component: MeSecurityPage })
 const meKeyRoute = createRoute({ getParentRoute: () => authed, path: '/me/key', component: MeKeyPage })
 const orgSearch = (s: Record<string, unknown>): { checkout?: string } => ({ checkout: typeof s.checkout === 'string' ? s.checkout : undefined })
 const orgRoute = createRoute({ getParentRoute: () => authed, path: '/o/$org', validateSearch: orgSearch, component: OrgLayout })
@@ -119,6 +134,7 @@ const envReleasesRoute = createRoute({ getParentRoute: () => envRoute, path: '/r
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  verifyLoginRoute,
   signupRoute,
   inviteRoute,
   verifyTokenRoute,
@@ -131,6 +147,7 @@ const routeTree = rootRoute.addChildren([
     deviceRoute,
     meRoute,
     meTokensRoute,
+    meSecurityRoute,
     meKeyRoute,
     orgRoute.addChildren([orgIndexRoute, orgMembersRoute, orgBillingRoute, orgUsageRoute, orgAuditRoute, orgSSORoute, orgSettingsRoute]),
     newProjectRoute,

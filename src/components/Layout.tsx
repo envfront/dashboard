@@ -11,6 +11,7 @@ import { Breadcrumb } from './breadcrumb'
 import { AccountMenu } from './accountMenu'
 import { ConfirmHost } from './confirm'
 import { ToastHost } from './toast'
+import { ReauthHost } from './prove'
 import { LogoMark, Wordmark } from './logo'
 import { useDocumentTitle } from './title'
 import { SUPPORT_EMAIL } from '@/lib/links'
@@ -77,6 +78,7 @@ export function Layout() {
           }}
         />
       ) : null}
+      <ReauthHost />
     </div>
   )
 }

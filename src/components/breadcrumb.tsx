@@ -29,6 +29,7 @@ export function Breadcrumb() {
   } else if (path.startsWith('/me')) {
     crumbs.push({ label: 'Account', to: '/me' })
     if (path.startsWith('/me/key')) crumbs.push({ label: 'Key' })
+    if (path.startsWith('/me/security')) crumbs.push({ label: 'Security' })
     if (path.startsWith('/me/tokens')) crumbs.push({ label: 'CLI tokens' })
   } else if (path === '/') return null
   else if (path.startsWith('/device')) crumbs.push({ label: 'Approve CLI login' })

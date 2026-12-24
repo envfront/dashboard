@@ -5,8 +5,11 @@ import { RouterProvider } from '@tanstack/react-router'
 import { queryClient, router } from './router'
 import './index.css'
 import { applyTheme, getTheme } from './lib/theme'
+import { onReauth } from './api/client'
+import { reauth } from './lib/security'
 
 applyTheme(getTheme())
+onReauth(reauth.ask)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

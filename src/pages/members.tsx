@@ -116,6 +116,11 @@ function MembersTable({ org, teams }: { org: Org; teams: Team[] }) {
                         No key
                       </Badge>
                     )}
+                    {m.two_factor === false ? (
+                      <Badge tone={org.require_two_factor ? 'amber' : undefined} title={org.require_two_factor ? 'Cannot open this organization until they turn it on, unless they sign in with your SSO' : 'Logs in without a second step'}>
+                        No 2FA
+                      </Badge>
+                    ) : null}
                     {sole.length ? (
                       <Badge tone="amber" title="Removing this member leaves these projects without a signer">
                         Sole signer: {sole.map((p) => p.name).join(', ')}
@@ -276,7 +281,7 @@ function InvitesBlock({ org, teams }: { org: Org; teams: Team[] }) {
   )
 }
 
-function LeaveBlock({ org }: { org: Org }) {
+export function LeaveBlock({ org }: { org: Org }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const leave = useApiMutation(() => api.post(`/orgs/${org.slug}/leave`), () => [qk.orgs])

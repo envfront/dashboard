@@ -14,7 +14,24 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+/** Asks the person to confirm that it is them; true once they have (lib/security, wired up in main.tsx). */
+let confirmIdentity: (() => Promise<boolean>) | null = null
+export const onReauth = (ask: () => Promise<boolean>) => {
+  confirmIdentity = ask
+}
+
+/** An action that needs a recent proof of identity asks for it and then goes through, whatever page it came from. */
 async function request<T>(base: string, method: Method, path: string, body?: unknown, init?: RequestInit): Promise<T> {
+  try {
+    return await send<T>(base, method, path, body, init)
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code !== 'reauth_required' || !confirmIdentity) throw e
+    if (!(await confirmIdentity())) throw new ApiError(e.status, 'reauth_cancelled', 'Not confirmed, so nothing was changed.')
+    return send<T>(base, method, path, body, init)
+  }
+}
+
+async function send<T>(base: string, method: Method, path: string, body?: unknown, init?: RequestInit): Promise<T> {
   const res = await fetch(base + path, {
     method,
     credentials: 'include',

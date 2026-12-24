@@ -3,7 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { api } from '@/api/client'
-import type { Me } from '@/api/hooks'
+import { dropUserKey, type Me } from '@/api/hooks'
 import { keystore } from '@/crypto/keystore'
 import { THEMES, getTheme, setTheme, subscribeTheme, type Theme } from '@/lib/theme'
 
@@ -45,6 +45,7 @@ export function AccountMenu({ me }: { me: Me }) {
     setOpen(false)
     await api.post('/auth/logout')
     keystore.lock('logout')
+    dropUserKey()
     qc.clear()
     await navigate({ to: '/login', search: { next: undefined, error: undefined } })
   }
@@ -79,6 +80,9 @@ export function AccountMenu({ me }: { me: Me }) {
           <div className="my-1 border-t border-rule-soft" />
           <Link to="/me" className={item} role="menuitem" onClick={() => setOpen(false)}>
             Account
+          </Link>
+          <Link to="/me/security" className={item} role="menuitem" onClick={() => setOpen(false)}>
+            Security
           </Link>
           <Link to="/me/key" className={item} role="menuitem" onClick={() => setOpen(false)}>
             {me.user.has_user_key ? 'Your key' : 'Set up your key'}

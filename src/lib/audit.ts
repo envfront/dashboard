@@ -25,8 +25,8 @@ export const ACTION_GROUPS: { prefix: string; label: string }[] = [
 ]
 
 /** Something was taken away or replaced: a key, a right, a person, a whole project. */
-const TAKEN_AWAY = new Set(['key.retire', 'grant.remove', 'user.userkey_reset', 'user.password_reset', 'org.delete', 'project.delete', 'env.delete', 'team.delete', 'token.revoke', 'invite.revoke', 'member.remove', 'webhook.delete'])
-const ATTENTION = new Set(['billing.payment_failed', 'billing.read_only'])
+const TAKEN_AWAY = new Set(['key.retire', 'grant.remove', 'user.userkey_reset', 'user.password_reset', 'org.delete', 'project.delete', 'env.delete', 'team.delete', 'token.revoke', 'invite.revoke', 'member.remove', 'webhook.delete', 'user.2fa_off'])
+const ATTENTION = new Set(['billing.payment_failed', 'billing.read_only', 'user.2fa_failed', 'user.2fa_locked', 'user.recovery_code_used', 'user.recovery_key_used'])
 
 /** Most entries are routine and stay neutral. Colour marks the few someone reading a log looks for: what went live, what
  *  was taken away, what envfront staff did, what needs attention. */

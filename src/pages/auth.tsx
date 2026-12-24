@@ -1,6 +1,6 @@
 import { useNavigate, useRouter, useSearch, Link } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { API_URL, ApiError, api } from '@/api/client'
 import { fetchMe, qk, useProviders } from '@/api/hooks'
 import { ErrorBox, Field, Notice, PanelHead, Steps } from '@/components/ui'
@@ -10,15 +10,21 @@ import { ssoErrorMessage, ssoStartUrl } from '@/lib/sso'
 import type { SSOLookup } from '@/api/types'
 import { cleanCode, resendWait, signupErrorMessage, signupErrorStep, type SignupStep } from '@/lib/signup'
 import { isHosted, PRIVACY_URL, TERMS_URL } from '@/lib/legal'
+import { proofError, type Pending } from '@/lib/security'
+import { autofillSupported, forgetPasskey, getPasskey, passkeysSupported, type RequestOptions } from '@/lib/webauthn'
 
-export function OAuthButtons({ next }: { next: string }) {
+const Or = () => (
+  <div className="flex items-center gap-3 text-xs text-muted" role="separator">
+    <span className="h-px flex-1 bg-rule" /> or <span className="h-px flex-1 bg-rule" />
+  </div>
+)
+
+export function OAuthButtons({ next, bare }: { next: string; bare?: boolean }) {
   const providers = useProviders()
   if (!providers.data?.length) return null
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-3 text-xs text-muted" role="separator">
-        <span className="h-px flex-1 bg-rule" /> or <span className="h-px flex-1 bg-rule" />
-      </div>
+      {bare ? null : <Or />}
       {providers.data.map((p) => (
         <a key={p} className="btn w-full justify-center" href={oauthStartUrl(API_URL, p, next)} data-oauth={p}>
           Continue with {providerLabel(p)}
@@ -71,7 +77,7 @@ export function SSOButton({ next }: { next: string }) {
   )
 }
 
-function useAfterAuth() {
+export function useAfterAuth() {
   const qc = useQueryClient()
   const router = useRouter()
   const navigate = useNavigate()
@@ -85,6 +91,71 @@ function useAfterAuth() {
   }
 }
 
+type SignInOptions = { state: string; options: RequestOptions }
+const askSignIn = () => api.post<SignInOptions>('/auth/passkey/options')
+
+/** Signs in with a passkey alone. The answer names the account, so nobody types an email address. */
+async function signInWithPasskey(o: SignInOptions, more?: Parameters<typeof getPasskey>[1]): Promise<void> {
+  const credential = await getPasskey(o.options, more)
+  try {
+    await api.post('/auth/passkey', { state: o.state, credential })
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'unknown_passkey') forgetPasskey(o.options, credential)
+    throw e
+  }
+}
+
+/** The question kept open behind the email field is good for five minutes on the server. */
+const AUTOFILL_MS = 4 * 60_000
+
+/**
+ * Offers passkeys in the autofill list of the email field and signs in with the one that is picked. A browser runs one
+ * passkey request at a time, so the button pauses this one and resumes it when its own came to nothing.
+ */
+function usePasskeyAutofill(done: () => Promise<void>, failed: (e: unknown) => void) {
+  const cb = useRef({ done, failed })
+  cb.current = { done, failed }
+  const [offer] = useState(() => {
+    // one at a time: a new run or a pause ends the one before, whatever it was waiting for
+    let current: AbortController | null = null
+    const pause = () => {
+      current?.abort()
+      current = null
+    }
+    const run = async () => {
+      pause()
+      const mine = (current = new AbortController())
+      const live = () => !mine.signal.aborted
+      if (!(await autofillSupported())) return
+      while (live()) {
+        const o = await askSignIn().catch(() => null) // no passkeys on this server, or no network: no offer
+        if (!o || !live()) return
+        const old = new AbortController()
+        const end = () => old.abort()
+        mine.signal.addEventListener('abort', end)
+        const timer = setTimeout(end, AUTOFILL_MS)
+        try {
+          await signInWithPasskey(o, { mediation: 'conditional', signal: old.signal })
+          return void (await cb.current.done())
+        } catch (e) {
+          if (old.signal.aborted) continue // paused, or time for a new question
+          if (!(e instanceof ApiError)) return // the browser withdrew the offer
+          cb.current.failed(e)
+        } finally {
+          clearTimeout(timer)
+          mine.signal.removeEventListener('abort', end)
+        }
+      }
+    }
+    return { run, pause }
+  })
+  useEffect(() => {
+    void offer.run()
+    return offer.pause
+  }, [offer])
+  return offer
+}
+
 export function LoginPage() {
   const { next, error } = useSearch({ from: '/login' })
   const after = useAfterAuth()
@@ -92,15 +163,36 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
+  const navigate = useNavigate()
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setErr(null)
     try {
-      await api.post('/auth/login', { email, password })
+      const r = await api.post<{ mfa?: Pending }>('/auth/login', { email, password })
+      if (r.mfa) return await navigate({ to: '/login/verify', search: { next } })
       await after(next)
     } catch (e) {
       setErr(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const refused = (e: unknown) => {
+    const m = proofError(e)
+    setErr(m ? new Error(m) : null)
+  }
+  const autofill = usePasskeyAutofill(() => after(next), refused)
+  const passkey = async () => {
+    autofill.pause()
+    setBusy(true)
+    setErr(null)
+    try {
+      await signInWithPasskey(await askSignIn())
+      await after(next)
+    } catch (e) {
+      refused(e)
+      void autofill.run()
     } finally {
       setBusy(false)
     }
@@ -112,7 +204,7 @@ export function LoginPage() {
         <p className="-mt-2.5 text-sm leading-relaxed text-ink-2">Welcome back. Your signing keys stay locked until you enter the key passphrase.</p>
         {error ? <Notice tone="warn">{ssoErrorMessage(error) ?? oauthErrorMessage(error)}</Notice> : null}
         <Field label="Email">
-          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          <input className="input" type="email" autoComplete="username webauthn" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </Field>
         <Field label="Password">
           <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
@@ -126,7 +218,15 @@ export function LoginPage() {
         <button className="btn btn-primary w-full justify-center py-2" disabled={busy} data-login-submit>
           {busy ? 'Logging in…' : 'Log in'}
         </button>
-        <OAuthButtons next={safeNext(next, '/')} />
+        {passkeysSupported() ? (
+          <>
+            <Or />
+            <button type="button" className="btn w-full justify-center" onClick={() => void passkey()} disabled={busy} data-login-passkey>
+              Log in with a passkey
+            </button>
+          </>
+        ) : null}
+        <OAuthButtons next={safeNext(next, '/')} bare={passkeysSupported()} />
         <SSOButton next={safeNext(next, '/')} />
         <p className="text-center text-xs text-muted">
           No account?{' '}
